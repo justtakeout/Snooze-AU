@@ -19348,7 +19348,16 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
     return out;
   };
 
-  const xBadge = () => appUnread('x') + (S.xnSeen ? 0 : xDerived().length);
+  // v126: X direct messages live in the Messages tab, not the Notifications tab
+  const xIsDm = (n) => {
+    const g = n && n.go;
+    const k = g && typeof g === 'object' ? (g.k || g.t || '') : String(g || '');
+    return /^xdm\b/i.test(String(k)) || /^xdm:/i.test(String((n && n.chat) || ''));
+  };
+
+  const xInbox = () => appInbox('x').filter((n) => !xIsDm(n));
+
+  const xBadge = () => xInbox().filter((n) => !n.read).length + (S.xnSeen ? 0 : xDerived().length);
 
   const igBadge = () => {
     const c = appUnread('ig') + (S.ignSeen ? 0 : unrCount());
@@ -19357,7 +19366,7 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
 
   // x notifications tab
   function xbell() {
-    const inb = appInbox('x');
+    const inb = xInbox();
     const snap = S.xnSnap || (S.xnSnap = {});
     const flt = S.xnf || 'all';
     const fresh = !S.xnSeen;
@@ -19847,6 +19856,9 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
         return typeof v === 'string' ? v : (v && (v.src || v.img || v.url)) || '';
       };
 
+      // v126: only reels from Reels-only creators are skipped (they are not real accounts); the reader's own posts and reels keep their activity
+      const isRl = (p) => !!p && !!p.reelCreatorId;
+
       const push = (ms, av, txt, act, right) => items.push({ ms, html: row(av, txt, agoLbl(ms), false, act, right) });
 
       // a post's own timeline: events land between when it was posted and now
@@ -19865,7 +19877,7 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
 
       // 1) the reader's own posts: comments, replies, auto comment and like counts
       (meA.posts || []).slice(0, 8).forEach((p, i) => {
-        if (!p) return;
+        if (!p || isRl(p)) return;
         const k = meKid + ':' + i;
         const e = _igN(meA, p, k);
         const kind = p.video || p.videoUrl || p.reel ? 'reel' : 'photo';
@@ -19917,7 +19929,7 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
         if (!acc || !seesIg(acc)) return;
 
         (acc.posts || []).slice(0, 6).forEach((p, i) => {
-          if (!p) return;
+          if (!p || isRl(p)) return;
           const base = igCmBase(p);
           if (!base.some((c) => clean(c.u) === meHandle)) return;
           const next = timeline(p, i + 3, acc.id + ':' + i);
@@ -19951,7 +19963,7 @@ html,body{margin:0;height:100%;background:transparent;overscroll-behavior:none}b
       });
 
       pool.slice(-4).forEach((x, i) => {
-        const p = (x.posts || [])[0];
+        const p = (x.posts || []).find((q) => q && !isRl(q));
         if (!p || !seesIg(x)) return;
         let ms = postMs(p);
         if (ms == null || ms > nowMs) ms = nowMs - (8 + i * 22) * 36e5;
